@@ -3,7 +3,9 @@ import math
 from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtCore import Qt
 
+
 class RainbowCatWidget(QtWidgets.QWidget):
+    """Spinning rainbow kitten animation widget."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -13,7 +15,8 @@ class RainbowCatWidget(QtWidgets.QWidget):
 
         self._timer = QtCore.QTimer(self)
         self._timer.timeout.connect(self._tick)
-        self._timer.start(40)
+        self._timer.start(40)  # ~25 fps
+
         self.setFixedSize(200, 200)
 
     def _tick(self):
@@ -31,6 +34,7 @@ class RainbowCatWidget(QtWidgets.QWidget):
 
         cx, cy = self.width() / 2, self.height() / 2
 
+        # ── Orbiting sparkles (drawn behind the cat) ──────────────────
         p.setPen(Qt.NoPen)
         for i in range(8):
             a = math.radians(self._orbit_angle + i * 45)
@@ -40,6 +44,7 @@ class RainbowCatWidget(QtWidgets.QWidget):
             p.setBrush(self._c(i / 8))
             p.drawEllipse(QtCore.QPointF(sx, sy), r, r)
 
+        # ── Cat body (rotates) ────────────────────────────────────────
         p.translate(cx, cy)
         p.rotate(self._angle)
 
@@ -47,7 +52,9 @@ class RainbowCatWidget(QtWidgets.QWidget):
         p.scale(scale, scale)
         p.setPen(Qt.NoPen)
 
-        tail_pen = QtGui.QPen(self._c(0.62), 7, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        # Tail
+        tail_pen = QtGui.QPen(self._c(0.62), 7, Qt.SolidLine,
+                               Qt.RoundCap, Qt.RoundJoin)
         p.setPen(tail_pen)
         p.setBrush(Qt.NoBrush)
         tail = QtGui.QPainterPath()
@@ -56,76 +63,67 @@ class RainbowCatWidget(QtWidgets.QWidget):
         p.drawPath(tail)
         p.setPen(Qt.NoPen)
 
+        # Body
         p.setBrush(self._c(0.0))
         p.drawEllipse(QtCore.QRectF(-30, 10, 60, 50))
 
+        # Head
         p.setBrush(self._c(0.15))
         p.drawEllipse(QtCore.QRectF(-30, -50, 60, 60))
 
+        # Outer ears
         p.setBrush(self._c(0.30))
-        p.drawPolygon(
-            QtGui.QPolygonF(
-                [
-                    QtCore.QPointF(-30, -38),
-                    QtCore.QPointF(-48, -78),
-                    QtCore.QPointF(-8, -68),
-                ]
-            )
-        )
-        p.drawPolygon(
-            QtGui.QPolygonF(
-                [
-                    QtCore.QPointF(30, -38),
-                    QtCore.QPointF(48, -78),
-                    QtCore.QPointF(8, -68),
-                ]
-            )
-        )
+        p.drawPolygon(QtGui.QPolygonF([
+            QtCore.QPointF(-30, -38),
+            QtCore.QPointF(-48, -78),
+            QtCore.QPointF(-8, -68),
+        ]))
+        p.drawPolygon(QtGui.QPolygonF([
+            QtCore.QPointF(30, -38),
+            QtCore.QPointF(48, -78),
+            QtCore.QPointF(8, -68),
+        ]))
 
+        # Inner ears
         p.setBrush(self._c(0.38, s=0.45))
-        p.drawPolygon(
-            QtGui.QPolygonF(
-                [
-                    QtCore.QPointF(-28, -42),
-                    QtCore.QPointF(-42, -70),
-                    QtCore.QPointF(-12, -63),
-                ]
-            )
-        )
-        p.drawPolygon(
-            QtGui.QPolygonF(
-                [
-                    QtCore.QPointF(28, -42),
-                    QtCore.QPointF(42, -70),
-                    QtCore.QPointF(12, -63),
-                ]
-            )
-        )
+        p.drawPolygon(QtGui.QPolygonF([
+            QtCore.QPointF(-28, -42),
+            QtCore.QPointF(-42, -70),
+            QtCore.QPointF(-12, -63),
+        ]))
+        p.drawPolygon(QtGui.QPolygonF([
+            QtCore.QPointF(28, -42),
+            QtCore.QPointF(42, -70),
+            QtCore.QPointF(12, -63),
+        ]))
 
+        # Eye whites
         p.setBrush(QtGui.QColor(240, 245, 255))
         p.drawEllipse(QtCore.QRectF(-23, -36, 15, 17))
         p.drawEllipse(QtCore.QRectF(8, -36, 15, 17))
 
+        # Pupils
         p.setBrush(QtGui.QColor(15, 8, 25))
         p.drawEllipse(QtCore.QRectF(-20, -33, 8, 12))
         p.drawEllipse(QtCore.QRectF(12, -33, 8, 12))
 
+        # Eye shine
         p.setBrush(QtGui.QColor(255, 255, 255, 210))
         p.drawEllipse(QtCore.QRectF(-19, -32, 4, 4))
         p.drawEllipse(QtCore.QRectF(13, -32, 4, 4))
 
+        # Nose
         p.setBrush(self._c(0.50, s=0.65))
-        p.drawPolygon(
-            QtGui.QPolygonF(
-                [
-                    QtCore.QPointF(-5, -16),
-                    QtCore.QPointF(5, -16),
-                    QtCore.QPointF(0, -11),
-                ]
-            )
-        )
+        p.drawPolygon(QtGui.QPolygonF([
+            QtCore.QPointF(-5, -16),
+            QtCore.QPointF(5, -16),
+            QtCore.QPointF(0, -11),
+        ]))
 
-        mouth_pen = QtGui.QPen(QtGui.QColor(70, 35, 35), 2, Qt.SolidLine, Qt.RoundCap)
+        # Mouth
+        mouth_pen = QtGui.QPen(
+            QtGui.QColor(70, 35, 35), 2, Qt.SolidLine, Qt.RoundCap
+        )
         p.setPen(mouth_pen)
         p.setBrush(Qt.NoBrush)
         lm = QtGui.QPainterPath()
@@ -137,6 +135,7 @@ class RainbowCatWidget(QtWidgets.QWidget):
         p.drawPath(lm)
         p.drawPath(rm)
 
+        # Whiskers
         w_pen = QtGui.QPen(
             QtGui.QColor(210, 210, 250, 190), 1.5, Qt.SolidLine, Qt.RoundCap
         )
@@ -147,12 +146,16 @@ class RainbowCatWidget(QtWidgets.QWidget):
 
         p.end()
 
+
 class LoadingDialog(QtWidgets.QDialog):
+    """Modal loading dialog with a spinning rainbow cat."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Выполнение графа")
         self.setModal(True)
+        # WindowModal: blocks the parent window but NOT other top-level dialogs
+        # (the CSV wizard needs to stay interactive)
         self.setWindowModality(Qt.WindowModal)
         self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_StyledBackground, True)
@@ -197,6 +200,7 @@ class LoadingDialog(QtWidgets.QDialog):
         self._label.setText(text)
 
     def keyPressEvent(self, event):
+        # Prevent accidental closing via Escape
         if event.key() == Qt.Key_Escape:
             return
         super().keyPressEvent(event)

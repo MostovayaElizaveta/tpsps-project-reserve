@@ -86,11 +86,10 @@ class FinalDialog(QtWidgets.QDialog):
         self._rebuild_ui()
 
     def clear(self) -> None:
-        self._document = ReportDocument(
-            title=self._document.title, subtitle=self._document.subtitle
-        )
+        self._document = ReportDocument(title=self._document.title, subtitle=self._document.subtitle)
         self._clear_ui()
 
+    # Совместимость со старым API
     def add_text(self, text: str, *, title: str | None = None) -> None:
         item = ReportTextItem(title=title, text=text)
         self._document.items.append(item)
@@ -223,13 +222,15 @@ class FinalDialog(QtWidgets.QDialog):
                     "ReportLab не найден",
                     "Для экспорта в PDF требуется пакет reportlab.\n\n"
                     "Установи его в окружение проекта:\n"
-                    "pip install reportlab",
+                    "pip install reportlab"
                 )
                 return
             raise
         except Exception as exc:
             QtWidgets.QMessageBox.critical(
-                self, "Ошибка экспорта", f"Не удалось сохранить PDF:\n{exc}"
+                self,
+                "Ошибка экспорта",
+                f"Не удалось сохранить PDF:\n{exc}"
             )
             return
 

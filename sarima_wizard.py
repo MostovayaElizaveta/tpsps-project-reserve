@@ -4,7 +4,11 @@ from PySide6 import QtWidgets
 
 from design.sarimawizard_ui import Ui_SarimaWizard
 
+
 class SarimaWizard(QtWidgets.QWizard):
+    """
+    Визард ручной настройки SARIMA на основе sarimawizard_ui.py.
+    """
 
     def __init__(
         self,
@@ -36,17 +40,21 @@ class SarimaWizard(QtWidgets.QWizard):
                 "и долю обучающей выборки."
             )
 
+        # Несезонные параметры
         self.ui.sarimaWizardSpinBoxAR.setRange(0, 10)
         self.ui.sarimaWizardSpinBoxI.setRange(0, 3)
         self.ui.sarimaWizardSpinBoxMA.setRange(0, 10)
 
+        # Train/test split
         self.ui.sarimaWizardSpinBoxTrainPercent.setRange(50, 95)
 
+        # Сезонные параметры
         self.ui.sarimaWizardSpinBoxP.setRange(0, 10)
         self.ui.sarimaWizardSpinBoxD.setRange(0, 2)
         self.ui.sarimaWizardSpinBoxQ.setRange(0, 10)
         self.ui.sarimaWizardSpinBoxS.setRange(2, 366)
 
+        # Предзаполнение
         self.ui.sarimaWizardSpinBoxAR.setValue(int(p))
         self.ui.sarimaWizardSpinBoxI.setValue(int(d))
         self.ui.sarimaWizardSpinBoxMA.setValue(int(q))
@@ -73,7 +81,7 @@ class SarimaWizard(QtWidgets.QWizard):
             QtWidgets.QMessageBox.warning(
                 self,
                 "Некорректные параметры",
-                "Нельзя одновременно занулить все параметры модели.",
+                "Нельзя одновременно занулить все параметры модели."
             )
             return False
 
@@ -81,7 +89,7 @@ class SarimaWizard(QtWidgets.QWizard):
             QtWidgets.QMessageBox.warning(
                 self,
                 "Некорректная сезонность",
-                "Длина сезона s должна быть не меньше 2.",
+                "Длина сезона s должна быть не меньше 2."
             )
             return False
 
@@ -89,7 +97,7 @@ class SarimaWizard(QtWidgets.QWizard):
             QtWidgets.QMessageBox.warning(
                 self,
                 "Некорректное разделение выборки",
-                "Процент обучающей выборки должен быть в диапазоне 50–95.",
+                "Процент обучающей выборки должен быть в диапазоне 50–95."
             )
             return False
 

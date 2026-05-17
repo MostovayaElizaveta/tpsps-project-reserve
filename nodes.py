@@ -13,7 +13,7 @@ class StartCsvNode(BaseNode):
 
 class SimpleSeriesPlotNode(BaseNode):
     __identifier__ = "pipeline.plot"
-    NODE_NAME = "График: Временной ряд"
+    NODE_NAME = "График: Временной ctx"
 
     def __init__(self):
         super().__init__()
@@ -130,6 +130,7 @@ class ArimaModelNode(BaseNode):
         self.add_output("forecast")
         self.add_output("combined")
 
+        # ВАЖНО: свойства надо именно СОЗДАТЬ
         self.create_property("mode", "auto")
         self.create_property("p", "1")
         self.create_property("d", "1")
@@ -219,7 +220,38 @@ class EnsembleByErrorsModelNode(BaseNode):
         self.add_input("ctx3")
         self.add_output("ctx")
 
-        self.create_property("metric", "mae")
+        self.create_property("metric", "mae")  # mae | mape | rmse
+
+
+class LogTransformNode(BaseNode):
+    __identifier__ = "pipeline.transform"
+    NODE_NAME = "Преобразование: Логарифм"
+
+    def __init__(self):
+        super().__init__()
+        self.add_input("ctx")
+        self.add_output("ctx")
+        self.create_property("log_type", "ln")  # ln | log10
+
+
+class ExpTransformNode(BaseNode):
+    __identifier__ = "pipeline.transform"
+    NODE_NAME = "Преобразование: Экспонента"
+
+    def __init__(self):
+        super().__init__()
+        self.add_input("ctx")
+        self.add_output("ctx")
+
+
+class RecalcMetricsNode(BaseNode):
+    __identifier__ = "pipeline.transform"
+    NODE_NAME = "Преобразование: Пересчёт метрик"
+
+    def __init__(self):
+        super().__init__()
+        self.add_input("ctx")
+        self.add_output("ctx")
 
 
 class OutlierCleaningNode(BaseNode):

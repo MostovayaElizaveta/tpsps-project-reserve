@@ -9,10 +9,12 @@ from matplotlib.figure import Figure
 if TYPE_CHECKING:
     import pandas as pd
 
+
 @dataclass
 class ReportTextItem:
     title: str | None
     text: str
+
 
 @dataclass
 class ReportTableItem:
@@ -20,13 +22,16 @@ class ReportTableItem:
     headers: list[str]
     rows: list[list[str]]
 
+
 @dataclass
 class ReportFigureItem:
     title: str | None
     figure: Figure
     caption: str | None = None
 
+
 ReportItem = Union[ReportTextItem, ReportTableItem, ReportFigureItem]
+
 
 @dataclass
 class ReportDocument:
@@ -34,7 +39,17 @@ class ReportDocument:
     subtitle: str | None = None
     items: list[ReportItem] = field(default_factory=list)
 
+
 class ReportChannel:
+    """
+    Executor'ы и Wizard знают только про этот канал.
+
+    Канал не зависит от Qt UI и накапливает семантическую модель отчёта.
+    Это позволяет:
+    - безопасно собирать отчёт в фоне;
+    - рендерить его в UI отдельно;
+    - экспортировать тот же документ в PDF.
+    """
 
     def __init__(self, document: Optional[ReportDocument] = None):
         if document is not None and not isinstance(document, ReportDocument):
@@ -48,6 +63,8 @@ class ReportChannel:
         self._buffer: list[ReportItem] = []
         self._lock = threading.Lock()
 
+        # Если задан, StartCsvExecutor использует его вместо прямого открытия Wizard.
+        # Сигнатура: (df: pd.DataFrame, report: ReportChannel) -> PipelineContext | None
         self.wizard_opener = None
 
     @property
@@ -64,10 +81,18 @@ class ReportChannel:
         self._buffered = False
 
     def enable_buffering(self) -> None:
+        """
+        Переключить в режим буферизации.
+        Вызывать до старта фонового потока.
+        """
         with self._lock:
             self._buffered = True
 
     def flush(self) -> None:
+        """
+        Применить буфер к документу.
+        Вызывать после завершения фоновой работы (на главном потоке).
+        """
         with self._lock:
             self._document.items.extend(self._buffer)
             self._buffer.clear()

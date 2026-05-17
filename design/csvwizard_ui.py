@@ -24,6 +24,7 @@ class Ui_CSVWizard(object):
         if not CSVWizard.objectName():
             CSVWizard.setObjectName(u"CSVWizard")
         CSVWizard.resize(400, 526)
+
         self.PageColumns = QWizardPage()
         self.PageColumns.setObjectName(u"PageColumns")
         self.verticalLayout = QVBoxLayout(self.PageColumns)

@@ -63,17 +63,15 @@ def _mape(y_true: pd.Series, y_pred: pd.Series) -> float:
     return float(np.mean(np.abs((y_true[mask] - y_pred[mask]) / y_true[mask])) * 100.0)
 
 
-def _future_index(
-    last_timestamp: pd.Timestamp, freq: str, periods: int
-) -> pd.DatetimeIndex:
+def _future_index(last_timestamp: pd.Timestamp, freq: str, periods: int) -> pd.DatetimeIndex:
     offset = to_offset(freq)
     start = last_timestamp + offset
     return pd.date_range(start=start, periods=periods, freq=freq)
 
 
-_TITLE_FS = 9
-_LABEL_FS = 8
-_TICK_FS = 7
+_TITLE_FS  = 9
+_LABEL_FS  = 8
+_TICK_FS   = 7
 _LEGEND_FS = 7
 
 
@@ -82,12 +80,7 @@ def _train_test_plot(train, test, pred_test, title: str) -> Figure:
     ax = fig.add_subplot(111)
     ax.plot(train.index, train.values, label="Обучающая выборка", linewidth=1.2)
     ax.plot(test.index, test.values, label="Фактические значения теста", linewidth=1.2)
-    ax.plot(
-        pred_test.index,
-        pred_test.values,
-        label="Прогноз модели на тесте",
-        linewidth=1.4,
-    )
+    ax.plot(pred_test.index, pred_test.values, label="Прогноз модели на тесте", linewidth=1.4)
     ax.set_title(title, fontsize=_TITLE_FS, pad=4)
     ax.set_xlabel("Время", fontsize=_LABEL_FS)
     ax.set_ylabel("Значение", fontsize=_LABEL_FS)
@@ -102,12 +95,7 @@ def _forecast_plot(history, future_forecast, title: str) -> Figure:
     fig = Figure(figsize=(9, 5.5), tight_layout=True)
     ax = fig.add_subplot(111)
     ax.plot(history.index, history.values, label="Исторический ряд", linewidth=1.2)
-    ax.plot(
-        future_forecast.index,
-        future_forecast.values,
-        label="Будущий прогноз",
-        linewidth=1.6,
-    )
+    ax.plot(future_forecast.index, future_forecast.values, label="Будущий прогноз", linewidth=1.6)
     ax.set_title(title, fontsize=_TITLE_FS, pad=4)
     ax.set_xlabel("Время", fontsize=_LABEL_FS)
     ax.set_ylabel("Значение", fontsize=_LABEL_FS)
@@ -160,7 +148,7 @@ class EtsExecutor:
         trend: str | None = None if trend_str == "none" else trend_str
         seasonal: str | None = None if seasonal_str == "none" else seasonal_str
 
-        if mode != "manual":
+        if mode != "manual":  # auto — grid search by AIC
             auto_train_size = int(round(len(series) * train_percent / 100.0))
             auto_train_size = max(12, min(auto_train_size, len(series) - 1))
             train_auto = series.iloc[:auto_train_size]
@@ -190,6 +178,7 @@ class EtsExecutor:
             trend_str = "none" if trend is None else trend
             seasonal_str = "none" if seasonal is None else seasonal
 
+            # Update node widgets to display the auto-selected values
             node.set_property("trend", trend_str)
             node.set_property("seasonal", seasonal_str)
             node.set_property("damped_trend", damped_trend)
@@ -232,47 +221,25 @@ class EtsExecutor:
         future_idx = _future_index(series.index[-1], ctx.freq, forecast_horizon)
         future_forecast = pd.Series(future_values.values, index=future_idx)
 
-        forecast_df = pd.DataFrame(
-            {
-                ctx.time_col: future_forecast.index,
-                ctx.value_col: future_forecast.values,
-            }
-        )
-        history_df = pd.DataFrame(
-            {
-                ctx.time_col: series.index,
-                ctx.value_col: series.values,
-            }
-        )
+        forecast_df = pd.DataFrame({
+            ctx.time_col: future_forecast.index,
+            ctx.value_col: future_forecast.values,
+        })
+        history_df = pd.DataFrame({
+            ctx.time_col: series.index,
+            ctx.value_col: series.values,
+        })
         combined_df = pd.concat([history_df, forecast_df], ignore_index=True)
 
         model_label = (
             f"ETS(trend={trend_str}, seasonal={seasonal_str}, "
             f"s={season_length}, damped={damped_trend})"
         )
-        forecast_ctx = replace(
-            _ctx_with_df(ctx, forecast_df),
-            mae=mae,
-            mape=mape,
-            rmse=rmse,
-            model_name=model_label,
-            test_actual=test,
-            test_predicted=pred_test,
-        )
-        combined_ctx = replace(
-            _ctx_with_df(ctx, combined_df),
-            mae=mae,
-            mape=mape,
-            rmse=rmse,
-            model_name=model_label,
-            test_actual=test,
-            test_predicted=pred_test,
-        )
+        forecast_ctx = replace(_ctx_with_df(ctx, forecast_df), mae=mae, mape=mape, rmse=rmse, model_name=model_label, test_actual=test, test_predicted=pred_test)
+        combined_ctx = replace(_ctx_with_df(ctx, combined_df), mae=mae, mape=mape, rmse=rmse, model_name=model_label, test_actual=test, test_predicted=pred_test)
 
         report.add_figure(
-            _train_test_plot(
-                train, test, pred_test, f"{model_label}: качество на train/test split"
-            ),
+            _train_test_plot(train, test, pred_test, f"{model_label}: качество на train/test split"),
             title="Проверка модели на отложенной выборке",
         )
         report.add_figure(
@@ -281,19 +248,17 @@ class EtsExecutor:
         )
 
         report.add_text(
-            "\n".join(
-                [
-                    f"Режим настройки: {'ручной' if mode == 'manual' else 'автоматический'}",
-                    f"Выбранная модель: {model_label}",
-                    f"Частота ряда: {ctx.freq}",
-                    f"Размер ряда: {len(series)} наблюдений",
-                    f"Обучающая выборка: {len(train)} наблюдений ({train_percent}%)",
-                    f"Тестовая выборка: {len(test)} наблюдений ({100 - train_percent}%)",
-                    f"Горизонт будущего прогноза: {forecast_horizon} точек",
-                    f"AIC финальной модели: {getattr(result_full, 'aic', float('nan')):.3f}",
-                    f"BIC финальной модели: {getattr(result_full, 'bic', float('nan')):.3f}",
-                ]
-            ),
+            "\n".join([
+                f"Режим настройки: {'ручной' if mode == 'manual' else 'автоматический'}",
+                f"Выбранная модель: {model_label}",
+                f"Частота ряда: {ctx.freq}",
+                f"Размер ряда: {len(series)} наблюдений",
+                f"Обучающая выборка: {len(train)} наблюдений ({train_percent}%)",
+                f"Тестовая выборка: {len(test)} наблюдений ({100 - train_percent}%)",
+                f"Горизонт будущего прогноза: {forecast_horizon} точек",
+                f"AIC финальной модели: {getattr(result_full, 'aic', float('nan')):.3f}",
+                f"BIC финальной модели: {getattr(result_full, 'bic', float('nan')):.3f}",
+            ]),
             title="Параметры и сводка по модели ETS",
         )
 
@@ -319,17 +284,13 @@ class EtsExecutor:
             rows=[
                 ["MAE (средняя абсолютная ошибка)", f"{mae:.4f}"],
                 ["RMSE (корень из средней квадратичной ошибки)", f"{rmse:.4f}"],
-                [
-                    "MAPE (средняя абсолютная процентная ошибка), %",
-                    f"{mape:.2f}" if np.isfinite(mape) else "не вычисляется",
-                ],
+                ["MAPE (средняя абсолютная процентная ошибка), %",
+                 f"{mape:.2f}" if np.isfinite(mape) else "не вычисляется"],
             ],
             title="Метрики качества на тестовой выборке",
         )
 
-        preview_rows = [
-            [str(ts), f"{val:.4f}"] for ts, val in list(future_forecast.items())[:10]
-        ]
+        preview_rows = [[str(ts), f"{val:.4f}"] for ts, val in list(future_forecast.items())[:10]]
         report.add_table(
             headers=["Дата / время", "Прогноз"],
             rows=preview_rows,

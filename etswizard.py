@@ -37,12 +37,13 @@ class EtsWizard(QtWidgets.QWizard):
                 "сезонности подбираются автоматически по AIC."
             )
 
+        # Insert mode selector at the top of both columns
         self._mode_label = QLabel("Режим")
         self.ui.verticalLayout.insertWidget(0, self._mode_label)
 
         self._mode_combo = QComboBox()
-        self._mode_combo.addItem("Авто")
-        self._mode_combo.addItem("Ручной")
+        self._mode_combo.addItem("Авто")    # index 0 → "auto"
+        self._mode_combo.addItem("Ручной")  # index 1 → "manual"
         self.ui.verticalLayout_2.insertWidget(0, self._mode_combo)
 
         self.ui.etsWizardSpinBoxSeasonLength.setRange(2, 366)
@@ -77,7 +78,7 @@ class EtsWizard(QtWidgets.QWizard):
         return _SEASON_VALUES[self.ui.etsWizardComboBoxSeasonType.currentIndex()]
 
     def validateCurrentPage(self) -> bool:
-        if self._mode_combo.currentIndex() == 0:
+        if self._mode_combo.currentIndex() == 0:  # auto — no validation needed
             return True
 
         trend = self._trend_value()

@@ -22,34 +22,22 @@ def _series_from_ctx(ctx: PipelineContext) -> pd.Series:
     return pd.Series(y.values, index=x).dropna().sort_index()
 
 
-_TITLE_FS = 9
-_LABEL_FS = 8
-_TICK_FS = 7
+_TITLE_FS  = 9
+_LABEL_FS  = 8
+_TICK_FS   = 7
 _LEGEND_FS = 7
 
 
-def _ensemble_plot(
-    series_list: list[pd.Series], ensemble: pd.Series, labels: list[str]
-) -> Figure:
+def _ensemble_plot(series_list: list[pd.Series], ensemble: pd.Series, labels: list[str]) -> Figure:
     fig = Figure(figsize=(10, 7.0))
     ax = fig.add_subplot(111)
     fig.subplots_adjust(left=0.08, right=0.97, top=0.93, bottom=0.28)
 
     for s, label in zip(series_list, labels):
-        ax.plot(
-            s.index, s.values, linewidth=1.1, linestyle="--", alpha=0.7, label=label
-        )
-    ax.plot(
-        ensemble.index,
-        ensemble.values,
-        linewidth=2.0,
-        label="Ансамбль (среднее)",
-        color="black",
-    )
+        ax.plot(s.index, s.values, linewidth=1.1, linestyle="--", alpha=0.7, label=label)
+    ax.plot(ensemble.index, ensemble.values, linewidth=2.0, label="Ансамбль (среднее)", color="black")
 
-    ax.set_title(
-        "Простое ансамблирование: усреднение прогнозов", fontsize=_TITLE_FS, pad=4
-    )
+    ax.set_title("Простое ансамблирование: усреднение прогнозов", fontsize=_TITLE_FS, pad=4)
     ax.set_xlabel("Время", fontsize=_LABEL_FS)
     ax.set_ylabel("Значение", fontsize=_LABEL_FS)
     ax.grid(True, linestyle="--", alpha=0.5)
@@ -58,8 +46,7 @@ def _ensemble_plot(
 
     handles, leg_labels = ax.get_legend_handles_labels()
     fig.legend(
-        handles,
-        leg_labels,
+        handles, leg_labels,
         loc="lower center",
         bbox_to_anchor=(0.5, 0.01),
         ncols=2,
@@ -96,12 +83,10 @@ class EnsembleExecutor:
         ensemble = combined.mean(axis=1).dropna()
         ensemble.name = base_ctx.value_col
 
-        out_df = pd.DataFrame(
-            {
-                base_ctx.time_col: ensemble.index,
-                base_ctx.value_col: ensemble.values,
-            }
-        )
+        out_df = pd.DataFrame({
+            base_ctx.time_col: ensemble.index,
+            base_ctx.value_col: ensemble.values,
+        })
         out_ctx = _ctx_with_df(base_ctx, out_df)
 
         report.add_figure(
@@ -110,14 +95,12 @@ class EnsembleExecutor:
         )
 
         report.add_text(
-            "\n".join(
-                [
-                    f"Количество моделей: {len(ctxes)}",
-                    f"Метод: простое усреднение",
-                    f"Точек в ансамбле: {len(ensemble)}",
-                    f"Временной диапазон: {ensemble.index[0]} — {ensemble.index[-1]}",
-                ]
-            ),
+            "\n".join([
+                f"Количество моделей: {len(ctxes)}",
+                f"Метод: простое усреднение",
+                f"Точек в ансамбле: {len(ensemble)}",
+                f"Временной диапазон: {ensemble.index[0]} — {ensemble.index[-1]}",
+            ]),
             title="Сводка ансамбля",
         )
 
@@ -134,9 +117,7 @@ class EnsembleExecutor:
             title="Параметры ансамбля",
         )
 
-        preview_rows = [
-            [str(ts), f"{val:.4f}"] for ts, val in list(ensemble.items())[:10]
-        ]
+        preview_rows = [[str(ts), f"{val:.4f}"] for ts, val in list(ensemble.items())[:10]]
         report.add_table(
             headers=["Дата / время", "Ансамбль"],
             rows=preview_rows,

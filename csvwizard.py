@@ -7,8 +7,9 @@ from technical.report_channel import ReportChannel
 from context import PipelineContext
 import pandas as pd
 
-class LogBuffer:
 
+class LogBuffer:
+    """Копит лог-строки для одного 'сеанса'."""
     def __init__(self):
         self._lines: list[str] = []
 
@@ -20,6 +21,7 @@ class LogBuffer:
 
     def text(self) -> str:
         return "\n".join(self._lines)
+
 
 class WizardLogger:
     def __init__(self):
@@ -37,6 +39,7 @@ class WizardLogger:
             label.setText(out)
             self.buffer.clear()
 
+
 class Wizard(QtWidgets.QWizard):
     def __init__(self, df: pd.DataFrame, report: ReportChannel | None = None):
         super().__init__()
@@ -44,15 +47,17 @@ class Wizard(QtWidgets.QWizard):
         self._freq_page_current_freq = None
         self.ui = Ui_CSVWizard()
         self.ui.setupUi(self)
+        self.setButtonText(Wizard.WizardButton.BackButton, "Назад")
+        self.setButtonText(Wizard.WizardButton.NextButton, "Далее")
+        self.setButtonText(Wizard.WizardButton.FinishButton, "Завершить")
+        self.setButtonText(Wizard.WizardButton.CancelButton, "Отмена")
 
         self.df = df
         self.report = report or ReportChannel()
         self.logger = WizardLogger()
         self.clearing = Clearing(log_func=self.logger.buffer)
 
-        self.ctx = PipelineContext(
-            df=pd.DataFrame(), time_col="", value_col="", freq=""
-        )
+        self.ctx = PipelineContext(df=pd.DataFrame(), time_col="", value_col="", freq="")
 
         self.time_col = ""
         self.value_col = ""
@@ -60,6 +65,7 @@ class Wizard(QtWidgets.QWizard):
         self.align_by_freq_page_init = False
         self._dateformat_page_built = False
 
+        # Убираем страницу выбросов — она вынесена в отдельный узел графа
         for _pid in self.pageIds():
             _page = self.page(_pid)
             if _page is not None and _page.objectName() == "PageFixOutliers":
@@ -73,6 +79,10 @@ class Wizard(QtWidgets.QWizard):
         self.ui.comboBoxValCol.addItems(cols)
 
         self.currentIdChanged.connect(self.on_page_changed)
+
+    # ═══════════════════════════════════════════
+    #  Навигация по страницам
+    # ═══════════════════════════════════════════
 
     def on_page_changed(self, page_id: int):
         name = self.currentPage().objectName()
@@ -98,6 +108,10 @@ class Wizard(QtWidgets.QWizard):
 
         return True
 
+    # ═══════════════════════════════════════════
+    #  PageColumns
+    # ═══════════════════════════════════════════
+
     def _validate_columns_page(self) -> bool:
         time_col = self.ui.comboBoxTimeCol.currentText().strip()
         value_col = self.ui.comboBoxValCol.currentText().strip()
@@ -106,9 +120,7 @@ class Wizard(QtWidgets.QWizard):
             QtWidgets.QMessageBox.warning(self, "Ошибка", "Выберите обе колонки.")
             return False
         if time_col == value_col:
-            QtWidgets.QMessageBox.warning(
-                self, "Ошибка", "Колонки времени и значения должны различаться."
-            )
+            QtWidgets.QMessageBox.warning(self, "Ошибка", "Колонки времени и значения должны различаться.")
             return False
 
         self.time_col = time_col
@@ -116,6 +128,10 @@ class Wizard(QtWidgets.QWizard):
         self.ctx.time_col = time_col
         self.ctx.value_col = value_col
         return True
+
+    # ═══════════════════════════════════════════
+    #  PageDateFormat — с поддержкой ручного формата
+    # ═══════════════════════════════════════════
 
     def _init_dateformat_page(self):
         if not self.time_col:
@@ -128,14 +144,17 @@ class Wizard(QtWidgets.QWizard):
             self._build_dateformat_ui()
             self._dateformat_page_built = True
 
+        # Показываем исходные значения
         raw = self.df[self.time_col].astype(str)
         samples = raw.head(6).tolist()
         self._label_raw_samples.setText("    ".join(samples))
 
-        best_idx = 0
+        # Авто-подбор лучшего формата
+        best_idx = 0  # «Авто-определение»
         best_pct = 0.0
         for i, (_label, code, _hint) in enumerate(self._DATE_PRESETS):
             if not code:
+                # Авто
                 try:
                     p = pd.to_datetime(raw, errors="coerce")
                 except Exception:
@@ -157,17 +176,21 @@ class Wizard(QtWidgets.QWizard):
         self._try_parse_dates()
 
     _DATE_PRESETS = [
-        ("Авто-определение", "", ""),
-        ("2023", "%Y", "Только год"),
-        ("2023-06", "%Y-%m", "Год и месяц"),
-        ("31.12.2023", "%d.%m.%Y", "День.Месяц.Год"),
-        ("12/31/2023", "%m/%d/%Y", "Месяц/День/Год"),
-        ("2023-12-31", "%Y-%m-%d", "Год-Месяц-День"),
-        ("31.12.2023 14:30", "%d.%m.%Y %H:%M", "День.Месяц.Год Час:Мин"),
-        ("2023-12-31 14:30:00", "%Y-%m-%d %H:%M:%S", "Год-Месяц-День Час:Мин:Сек"),
+        ("Авто-определение",                        "",           ""),
+        ("2023",                                     "%Y",         "Только год"),
+        ("2023-06",                                  "%Y-%m",      "Год и месяц"),
+        ("31.12.2023",                               "%d.%m.%Y",   "День.Месяц.Год"),
+        ("12/31/2023",                               "%m/%d/%Y",   "Месяц/День/Год"),
+        ("2023-12-31",                               "%Y-%m-%d",   "Год-Месяц-День"),
+        ("31.12.2023 14:30",                         "%d.%m.%Y %H:%M",  "День.Месяц.Год Час:Мин"),
+        ("2023-12-31 14:30:00",                      "%Y-%m-%d %H:%M:%S", "Год-Месяц-День Час:Мин:Сек"),
     ]
 
     def _build_dateformat_ui(self):
+        """
+        Добавляет на PageDateFormat элементы для выбора формата.
+        Не трогает Designer-файл — всё программно.
+        """
         page = self.ui.PageDateFormat
 
         old_layout = page.layout()
@@ -178,16 +201,16 @@ class Wizard(QtWidgets.QWizard):
         vbox.setContentsMargins(12, 12, 12, 12)
         vbox.setSpacing(10)
 
+        # ── Блок 1: примеры исходных данных ──
         raw_group = QtWidgets.QGroupBox("Ваши данные (первые значения колонки)")
         raw_lay = QtWidgets.QVBoxLayout(raw_group)
         self._label_raw_samples = QtWidgets.QLabel("")
         self._label_raw_samples.setWordWrap(True)
-        self._label_raw_samples.setStyleSheet(
-            "font-family: Consolas, monospace; padding: 4px;"
-        )
+        self._label_raw_samples.setStyleSheet("font-family: Consolas, monospace; padding: 4px;")
         raw_lay.addWidget(self._label_raw_samples)
         vbox.addWidget(raw_group)
 
+        # ── Блок 2: выбор формата ──
         fmt_group = QtWidgets.QGroupBox("Формат даты")
         fmt_lay = QtWidgets.QVBoxLayout(fmt_group)
 
@@ -198,13 +221,12 @@ class Wizard(QtWidgets.QWizard):
         self._combo_datefmt.addItem("Свой формат...", "__custom__")
         fmt_lay.addWidget(self._combo_datefmt)
 
+        # Строка ручного ввода
         custom_frame = QtWidgets.QFrame()
         custom_lay = QtWidgets.QHBoxLayout(custom_frame)
         custom_lay.setContentsMargins(0, 0, 0, 0)
         self._edit_custom_fmt = QtWidgets.QLineEdit()
-        self._edit_custom_fmt.setPlaceholderText(
-            "Введите формат, например: %d/%m/%Y %H:%M"
-        )
+        self._edit_custom_fmt.setPlaceholderText("Введите формат, например: %d/%m/%Y %H:%M")
         self._edit_custom_fmt.setEnabled(False)
         self._btn_apply_custom = QtWidgets.QPushButton("Применить")
         self._btn_apply_custom.setEnabled(False)
@@ -213,6 +235,7 @@ class Wizard(QtWidgets.QWizard):
         custom_lay.addWidget(self._btn_apply_custom)
         fmt_lay.addWidget(custom_frame)
 
+        # Компактная подсказка по кодам
         hint = QtWidgets.QLabel(
             "<small>"
             "<b>%Y</b> — год (2023) &nbsp; "
@@ -230,6 +253,7 @@ class Wizard(QtWidgets.QWizard):
 
         vbox.addWidget(fmt_group)
 
+        # ── Блок 3: результат ──
         result_group = QtWidgets.QGroupBox("Результат распознавания")
         result_lay = QtWidgets.QVBoxLayout(result_group)
 
@@ -237,11 +261,10 @@ class Wizard(QtWidgets.QWizard):
         self._label_parse_status.setStyleSheet("font-weight: bold; padding: 2px;")
         result_lay.addWidget(self._label_parse_status)
 
+        # Таблица «было → стало»
         self._table_preview = QtWidgets.QTableWidget()
         self._table_preview.setColumnCount(2)
-        self._table_preview.setHorizontalHeaderLabels(
-            ["Исходное значение", "Распознанная дата"]
-        )
+        self._table_preview.setHorizontalHeaderLabels(["Исходное значение", "Распознанная дата"])
         self._table_preview.horizontalHeader().setStretchLastSection(True)
         self._table_preview.horizontalHeader().setSectionResizeMode(
             0, QtWidgets.QHeaderView.Stretch
@@ -251,12 +274,14 @@ class Wizard(QtWidgets.QWizard):
         self._table_preview.setMaximumHeight(180)
         result_lay.addWidget(self._table_preview)
 
+        # Скрытый labelDateFormat (для обратной совместимости)
         self.ui.labelDateFormat.setVisible(False)
         result_lay.addWidget(self.ui.labelDateFormat)
 
         vbox.addWidget(result_group)
         vbox.addStretch(1)
 
+        # Сигналы
         self._combo_datefmt.currentIndexChanged.connect(self._on_datefmt_changed)
 
         if old_layout is not None:
@@ -271,15 +296,17 @@ class Wizard(QtWidgets.QWizard):
             self._try_parse_dates()
 
     def _get_date_format(self) -> str | None:
+        """Возвращает формат или None (авто)."""
         data = self._combo_datefmt.currentData()
         if data == "":
-            return None
+            return None  # авто
         if data == "__custom__":
             custom = self._edit_custom_fmt.text().strip()
             return custom if custom else None
         return data
 
     def _try_parse_dates(self):
+        """Парсит колонку времени и показывает preview в таблице."""
         self.ctx.df = self.df.copy()
         fmt = self._get_date_format()
 
@@ -300,6 +327,7 @@ class Wizard(QtWidgets.QWizard):
         n_fail = n_total - n_ok
         pct = n_ok / n_total if n_total else 0.0
 
+        # Статус с цветом
         if pct >= 0.95:
             color = "#2e7d32"
             icon = "OK"
@@ -321,7 +349,9 @@ class Wizard(QtWidgets.QWizard):
             f"font-weight: bold; color: {color}; padding: 2px;"
         )
 
+        # Таблица «было → стало» (до 8 строк: первые + ошибочные)
         show_idx = list(range(min(5, n_total)))
+        # Добавляем первые ошибочные, если есть
         fail_idx = parsed.index[parsed.isna()].tolist()
         for fi in fail_idx[:3]:
             pos = parsed.index.get_loc(fi)
@@ -342,11 +372,13 @@ class Wizard(QtWidgets.QWizard):
                 result_item.setForeground(QtWidgets.QColor("#c62828"))
             self._table_preview.setItem(row, 1, result_item)
 
+        # Скрытый label — для обратной совместимости
         self.ui.labelDateFormat.setText(
             f"Метод: {method}\nРаспознано: {n_ok} из {n_total} ({pct:.0%})"
         )
 
     def _validate_dateformat_page(self) -> bool:
+        """Проверяем, что хотя бы часть дат распознана."""
         if self.ctx.df.empty:
             return False
 
@@ -355,14 +387,17 @@ class Wizard(QtWidgets.QWizard):
 
         if ok_ratio < 0.5:
             QtWidgets.QMessageBox.warning(
-                self,
-                "Ошибка",
+                self, "Ошибка",
                 f"Распознано только {ok_ratio:.0%} дат.\n"
-                "Попробуйте выбрать другой формат.",
+                "Попробуйте выбрать другой формат."
             )
             return False
 
         return True
+
+    # ═══════════════════════════════════════════
+    #  PageFreq
+    # ═══════════════════════════════════════════
 
     def _init_freq_page(self):
         cb = self.ui.comboBoxFreq
@@ -470,16 +505,20 @@ class Wizard(QtWidgets.QWizard):
             self._freq_page_valid = False
 
     def _validate_freq_page(self) -> bool:
-        if not getattr(self, "_freq_page_valid", False) or not getattr(
-            self, "_freq_page_current_freq", None
-        ):
+        if not getattr(self, "_freq_page_valid", False) \
+                or not getattr(self, "_freq_page_current_freq", None):
             QtWidgets.QMessageBox.warning(
-                self, "Ошибка", "Выбрана некорректная частота. Исправьте значение."
+                self, "Ошибка",
+                "Выбрана некорректная частота. Исправьте значение."
             )
             return False
 
         self.ctx.freq = self._freq_page_current_freq
         return True
+
+    # ═══════════════════════════════════════════
+    #  PageDupClearing / PageAlignByFreq / PageFixOutliers
+    # ═══════════════════════════════════════════
 
     def _init_dup_clearing_page(self):
         if not self.dup_clearing_page_init:
@@ -513,6 +552,11 @@ class Wizard(QtWidgets.QWizard):
         else:
             return True
 
+    # ═══════════════════════════════════════════
+    #  Результат
+    # ═══════════════════════════════════════════
+
     def result_context(self) -> PipelineContext:
+        # align применяется повторно как страховка (если страница не была посещена)
         self.ctx = self.clearing.align_by_freq_and_log_missing(self.ctx)
         return self.ctx
