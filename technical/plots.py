@@ -9,15 +9,13 @@ from statsmodels.graphics.gofplots import qqplot
 
 from context import PipelineContext
 
-_TITLE_FS = 9
-_LABEL_FS = 8
-_TICK_FS = 7
+_TITLE_FS  = 9
+_LABEL_FS  = 8
+_TICK_FS   = 7
 _LEGEND_FS = 7
 
 
-def _style_ax(
-    ax, *, xlabel: str = "", ylabel: str = "", title: str = "", rotate_x: bool = True
-) -> None:
+def _style_ax(ax, *, xlabel: str = "", ylabel: str = "", title: str = "", rotate_x: bool = True) -> None:
     if title:
         ax.set_title(title, fontsize=_TITLE_FS, pad=4)
     if xlabel:
@@ -46,12 +44,8 @@ class GraphPlots:
         ax = fig.add_subplot(111)
         ax.plot(s.index, s.values, linewidth=1.2)
         ax.grid(True, linestyle="--", alpha=0.5)
-        _style_ax(
-            ax,
-            xlabel=ctx.time_col,
-            ylabel=ctx.value_col,
-            title=f"{ctx.value_col} по времени",
-        )
+        _style_ax(ax, xlabel=ctx.time_col, ylabel=ctx.value_col,
+                  title=f"{ctx.value_col} по времени")
         return fig
 
     @staticmethod
@@ -115,13 +109,9 @@ class GraphPlots:
         return fig
 
     @staticmethod
-    def decomposition(
-        ctx: PipelineContext, period: int = 12, model: str = "additive"
-    ) -> Figure:
+    def decomposition(ctx: PipelineContext, period: int = 12, model: str = "additive") -> Figure:
         s = GraphPlots._series(ctx)
-        result = seasonal_decompose(
-            s, model=model, period=period, extrapolate_trend="freq"
-        )
+        result = seasonal_decompose(s, model=model, period=period, extrapolate_trend="freq")
 
         fig = Figure(figsize=(9, 10), tight_layout=True)
         axes = [fig.add_subplot(4, 1, i + 1) for i in range(4)]
@@ -151,13 +141,8 @@ class GraphPlots:
         ax = fig.add_subplot(111)
         ax.hist(s.values, bins=bins)
         ax.grid(True, linestyle="--", alpha=0.4)
-        _style_ax(
-            ax,
-            xlabel=ctx.value_col,
-            ylabel="Частота",
-            title="Гистограмма значений",
-            rotate_x=False,
-        )
+        _style_ax(ax, xlabel=ctx.value_col, ylabel="Частота",
+                  title="Гистограмма значений", rotate_x=False)
         return fig
 
     @staticmethod
@@ -194,11 +179,6 @@ class GraphPlots:
         ax = fig.add_subplot(111)
         ax.plot(grouped.index, grouped.values, marker="o")
         ax.grid(True, linestyle="--", alpha=0.4)
-        _style_ax(
-            ax,
-            xlabel=xlabel,
-            ylabel=ctx.value_col,
-            title="Средний сезонный профиль",
-            rotate_x=False,
-        )
+        _style_ax(ax, xlabel=xlabel, ylabel=ctx.value_col,
+                  title="Средний сезонный профиль", rotate_x=False)
         return fig

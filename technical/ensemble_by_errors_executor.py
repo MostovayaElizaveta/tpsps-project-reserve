@@ -22,9 +22,9 @@ def _series_from_ctx(ctx: PipelineContext) -> pd.Series:
     return pd.Series(y.values, index=x).dropna().sort_index()
 
 
-_TITLE_FS = 9
-_LABEL_FS = 8
-_TICK_FS = 7
+_TITLE_FS  = 9
+_LABEL_FS  = 8
+_TICK_FS   = 7
 _LEGEND_FS = 7
 
 
@@ -39,9 +39,7 @@ def _weighted_ensemble_plot(
     fig.subplots_adjust(left=0.08, right=0.97, top=0.93, bottom=0.28)
 
     for s, label in zip(series_list, labels):
-        ax.plot(
-            s.index, s.values, linewidth=1.1, linestyle="--", alpha=0.7, label=label
-        )
+        ax.plot(s.index, s.values, linewidth=1.1, linestyle="--", alpha=0.7, label=label)
     ax.plot(
         ensemble.index,
         ensemble.values,
@@ -51,8 +49,7 @@ def _weighted_ensemble_plot(
     )
     ax.set_title(
         f"Ансамблирование по ошибкам ({metric.upper()}): взвешенное усреднение",
-        fontsize=_TITLE_FS,
-        pad=4,
+        fontsize=_TITLE_FS, pad=4,
     )
     ax.set_xlabel("Время", fontsize=_LABEL_FS)
     ax.set_ylabel("Значение", fontsize=_LABEL_FS)
@@ -62,8 +59,7 @@ def _weighted_ensemble_plot(
 
     handles, leg_labels = ax.get_legend_handles_labels()
     fig.legend(
-        handles,
-        leg_labels,
+        handles, leg_labels,
         loc="lower center",
         bbox_to_anchor=(0.5, 0.01),
         ncols=2,
@@ -93,12 +89,11 @@ class EnsembleByErrorsExecutor:
         if metric not in ("mae", "mape", "rmse"):
             metric = "mae"
 
+        # --- Получаем значения метрики из каждого ctx ---
         errors: list[float] = []
         for port, ctx in ctxes:
             val = getattr(ctx, metric, None)
-            if val is None or (
-                isinstance(val, float) and (math.isnan(val) or math.isinf(val))
-            ):
+            if val is None or (isinstance(val, float) and (math.isnan(val) or math.isinf(val))):
                 raise RuntimeError(
                     f"Ensemble by Errors: модель на входе «{port}» не содержит корректную метрику "
                     f"{metric.upper()} (значение: {val}). Убедитесь, что все подключённые узлы — модели "
@@ -111,34 +106,40 @@ class EnsembleByErrorsExecutor:
                 )
             errors.append(float(val))
 
+        # --- Обратные веса: меньшая ошибка → больший вес ---
         inv = [1.0 / e if e > 0.0 else math.inf for e in errors]
 
         if any(math.isinf(w) for w in inv):
+            # Если у какой-то модели ошибка = 0, только она получает вес
             n_perfect = sum(1 for w in inv if math.isinf(w))
-            weights = [1.0 / n_perfect if math.isinf(w) else 0.0 for w in inv]
+            weights = [
+                1.0 / n_perfect if math.isinf(w) else 0.0
+                for w in inv
+            ]
         else:
             total = sum(inv)
             weights = [w / total for w in inv]
 
+        # --- Серии и взвешенное среднее ---
         base_ctx = ctxes[0][1]
         series_list = [_series_from_ctx(ctx) for _, ctx in ctxes]
 
         combined = pd.concat(series_list, axis=1)
         w_arr = np.array(weights)
 
+        # Взвешенная сумма / сумма весов ненулевых значений (корректно при NaN)
         numerator = combined.mul(w_arr, axis=1).sum(axis=1, min_count=1)
         denominator = combined.notna().mul(w_arr, axis=1).sum(axis=1)
         ensemble = (numerator / denominator).dropna()
         ensemble.name = base_ctx.value_col
 
-        out_df = pd.DataFrame(
-            {
-                base_ctx.time_col: ensemble.index,
-                base_ctx.value_col: ensemble.values,
-            }
-        )
+        out_df = pd.DataFrame({
+            base_ctx.time_col: ensemble.index,
+            base_ctx.value_col: ensemble.values,
+        })
         out_ctx = _ctx_with_df(base_ctx, out_df)
 
+        # --- Метки для графика и таблицы ---
         labels = [
             f"{ctx.model_name if ctx.model_name else f'Модель {i + 1} ({port})'} (вес {weights[i]:.2f})"
             for i, (port, ctx) in enumerate(ctxes)
@@ -150,26 +151,19 @@ class EnsembleByErrorsExecutor:
         )
 
         report.add_text(
-            "\n".join(
-                [
-                    f"Количество моделей: {len(ctxes)}",
-                    f"Метрика для весов: {metric.upper()}",
-                    f"Метод: обратное взвешивание (вес = 1/ошибка)",
-                    f"Точек в ансамбле: {len(ensemble)}",
-                    f"Временной диапазон: {ensemble.index[0]} — {ensemble.index[-1]}",
-                ]
-            ),
+            "\n".join([
+                f"Количество моделей: {len(ctxes)}",
+                f"Метрика для весов: {metric.upper()}",
+                f"Метод: обратное взвешивание (вес = 1/ошибка)",
+                f"Точек в ансамбле: {len(ensemble)}",
+                f"Временной диапазон: {ensemble.index[0]} — {ensemble.index[-1]}",
+            ]),
             title="Сводка ансамбля по ошибкам",
         )
 
-        table_rows = [
-            ["Метрика для весов", metric.upper()],
-            ["Метод", "Обратное взвешивание"],
-        ]
+        table_rows = [["Метрика для весов", metric.upper()], ["Метод", "Обратное взвешивание"]]
         for i, (port, ctx) in enumerate(ctxes):
-            model_label = (
-                ctx.model_name if ctx.model_name else f"Модель {i + 1} ({port})"
-            )
+            model_label = ctx.model_name if ctx.model_name else f"Модель {i + 1} ({port})"
             table_rows.append([f"{model_label} — {metric.upper()}", f"{errors[i]:.4f}"])
             table_rows.append([f"{model_label} — вес", f"{weights[i]:.4f}"])
         table_rows += [

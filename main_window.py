@@ -27,6 +27,9 @@ from nodes import (
     EtsModelNode,
     EnsembleModelNode,
     EnsembleByErrorsModelNode,
+    LogTransformNode,
+    ExpTransformNode,
+    RecalcMetricsNode,
     OutlierCleaningNode,
     ExportCsvNode,
 )
@@ -35,11 +38,21 @@ from graph_validator import validate_graph
 from warnings_dialog import WarningsDialog
 from technical.report_channel import ReportChannel
 
+
 class _GraphRunThread(QtCore.QThread):
+    """
+    Запускает GraphRunner в фоновом потоке.
+
+    Если во время выполнения требуется открыть Wizard (CSV import),
+    фоновый поток блокируется через BlockingQueuedConnection и ждёт,
+    пока главный поток покажет диалог и вернёт результат.
+    После закрытия Wizard подаётся сигнал ready_for_loading — главный поток
+    показывает LoadingDialog, пока идёт тяжёлое вычисление.
+    """
 
     error_occurred = QtCore.Signal(str)
     ready_for_loading = QtCore.Signal()
-    _request_wizard = QtCore.Signal(object, object)
+    _request_wizard = QtCore.Signal(object, object)  # (df, report)
 
     def __init__(self, graph, report, parent=None):
         super().__init__(parent)
@@ -78,17 +91,14 @@ class _GraphRunThread(QtCore.QThread):
         except Exception as exc:
             self.error_occurred.emit(str(exc))
 
+
 NODE_CATALOG = [
     ("График: Временной ряд", "pipeline.plot.SimpleSeriesPlotNode", "Графики"),
     ("График: ACF", "pipeline.plot.ACFPlotNode", "Графики"),
     ("График: PACF", "pipeline.plot.PACFPlotNode", "Графики"),
     ("График: Скользящие статистики", "pipeline.plot.RollingStatsPlotNode", "Графики"),
     ("График: Разность", "pipeline.plot.DifferencePlotNode", "Графики"),
-    (
-        "График: Сезонная разность",
-        "pipeline.plot.SeasonalDifferencePlotNode",
-        "Графики",
-    ),
+    ("График: Сезонная разность", "pipeline.plot.SeasonalDifferencePlotNode", "Графики"),
     ("График: Декомпозиция", "pipeline.plot.DecompositionPlotNode", "Графики"),
     ("График: Гистограмма", "pipeline.plot.HistogramPlotNode", "Графики"),
     ("График: Q-Q", "pipeline.plot.QQPlotNode", "Графики"),
@@ -99,6 +109,9 @@ NODE_CATALOG = [
     ("Модель: ETS", "pipeline.model.EtsModelNode", "Модели"),
     ("Простой ансамбль", "pipeline.ensemble.EnsembleModelNode", "Ансамбль"),
     ("Ансамбль по ошибкам", "pipeline.ensemble.EnsembleByErrorsModelNode", "Ансамбль"),
+    ("Логарифм (ln / log10)", "pipeline.transform.LogTransformNode", "Преобразования"),
+    ("Экспонента (обратное к логарифму)", "pipeline.transform.ExpTransformNode", "Преобразования"),
+    ("Пересчёт метрик (после exp)", "pipeline.transform.RecalcMetricsNode", "Преобразования"),
     ("Экспорт CSV", "pipeline.export.ExportCsvNode", "Экспорт"),
 ]
 
@@ -107,81 +120,26 @@ NODE_FIELDS = {
         {"name": "csv_path", "label": "Путь к CSV", "type": "file"},
     ],
     "pipeline.plot.ACFPlotNode": [
-        {
-            "name": "lags",
-            "label": "Количество лагов",
-            "type": "int",
-            "default": 40,
-            "min": 1,
-            "max": 500,
-        },
+        {"name": "lags", "label": "Количество лагов", "type": "int", "default": 40, "min": 1, "max": 500},
     ],
     "pipeline.plot.PACFPlotNode": [
-        {
-            "name": "lags",
-            "label": "Количество лагов",
-            "type": "int",
-            "default": 40,
-            "min": 1,
-            "max": 500,
-        },
+        {"name": "lags", "label": "Количество лагов", "type": "int", "default": 40, "min": 1, "max": 500},
     ],
     "pipeline.plot.RollingStatsPlotNode": [
-        {
-            "name": "window",
-            "label": "Окно",
-            "type": "int",
-            "default": 12,
-            "min": 1,
-            "max": 500,
-        },
+        {"name": "window", "label": "Окно", "type": "int", "default": 12, "min": 1, "max": 500},
     ],
     "pipeline.plot.DifferencePlotNode": [
-        {
-            "name": "order",
-            "label": "Порядок разности",
-            "type": "int",
-            "default": 1,
-            "min": 1,
-            "max": 10,
-        },
+        {"name": "order", "label": "Порядок разности", "type": "int", "default": 1, "min": 1, "max": 10},
     ],
     "pipeline.plot.SeasonalDifferencePlotNode": [
-        {
-            "name": "seasonal_period",
-            "label": "Сезонный период",
-            "type": "int",
-            "default": 12,
-            "min": 1,
-            "max": 500,
-        },
+        {"name": "seasonal_period", "label": "Сезонный период", "type": "int", "default": 12, "min": 1, "max": 500},
     ],
     "pipeline.plot.DecompositionPlotNode": [
-        {
-            "name": "period",
-            "label": "Период",
-            "type": "int",
-            "default": 12,
-            "min": 1,
-            "max": 500,
-        },
-        {
-            "name": "model",
-            "label": "Модель",
-            "type": "choice",
-            "choices": ["additive", "multiplicative"],
-            "default": "additive",
-        },
+        {"name": "period", "label": "Период", "type": "int", "default": 12, "min": 1, "max": 500},
+        {"name": "model", "label": "Модель", "type": "choice", "choices": ["additive", "multiplicative"], "default": "additive"},
     ],
     "pipeline.plot.HistogramPlotNode": [
-        {
-            "name": "bins",
-            "label": "Количество bins",
-            "type": "int",
-            "default": 30,
-            "min": 2,
-            "max": 500,
-        },
+        {"name": "bins", "label": "Количество bins", "type": "int", "default": 30, "min": 2, "max": 500},
     ],
     "pipeline.plot.SimpleSeriesPlotNode": [],
     "pipeline.plot.QQPlotNode": [],
@@ -199,6 +157,17 @@ NODE_FIELDS = {
             "default": "mae",
         },
     ],
+    "pipeline.transform.LogTransformNode": [
+        {
+            "name": "log_type",
+            "label": "Тип логарифма",
+            "type": "choice",
+            "choices": [("Натуральный ln (основание e)", "ln"), ("Десятичный log₁₀ (основание 10)", "log10")],
+            "default": "ln",
+        },
+    ],
+    "pipeline.transform.ExpTransformNode": [],
+    "pipeline.transform.RecalcMetricsNode": [],
     "pipeline.model.ArimaModelNode": [
         {
             "name": "mode",
@@ -207,46 +176,11 @@ NODE_FIELDS = {
             "choices": [("Авто", "auto"), ("Ручной", "manual")],
             "default": "auto",
         },
-        {
-            "name": "p",
-            "label": "Порядок AR (p)",
-            "type": "int",
-            "default": 1,
-            "min": 0,
-            "max": 10,
-        },
-        {
-            "name": "d",
-            "label": "Дифференцирование (d)",
-            "type": "int",
-            "default": 1,
-            "min": 0,
-            "max": 3,
-        },
-        {
-            "name": "q",
-            "label": "Порядок MA (q)",
-            "type": "int",
-            "default": 1,
-            "min": 0,
-            "max": 10,
-        },
-        {
-            "name": "train_percent",
-            "label": "Обучающая выборка, %",
-            "type": "int",
-            "default": 80,
-            "min": 50,
-            "max": 95,
-        },
-        {
-            "name": "forecast_horizon",
-            "label": "Горизонт прогноза (шагов)",
-            "type": "int",
-            "default": 12,
-            "min": 1,
-            "max": 9999,
-        },
+        {"name": "p", "label": "Порядок AR (p)", "type": "int", "default": 1, "min": 0, "max": 10},
+        {"name": "d", "label": "Дифференцирование (d)", "type": "int", "default": 1, "min": 0, "max": 3},
+        {"name": "q", "label": "Порядок MA (q)", "type": "int", "default": 1, "min": 0, "max": 10},
+        {"name": "train_percent", "label": "Обучающая выборка, %", "type": "int", "default": 80, "min": 50, "max": 95},
+        {"name": "forecast_horizon", "label": "Горизонт прогноза (шагов)", "type": "int", "default": 12, "min": 1, "max": 9999},
     ],
     "pipeline.model.SarimaModelNode": [
         {
@@ -256,78 +190,15 @@ NODE_FIELDS = {
             "choices": [("Авто", "auto"), ("Ручной", "manual")],
             "default": "auto",
         },
-        {
-            "name": "p",
-            "label": "Порядок AR (p)",
-            "type": "int",
-            "default": 1,
-            "min": 0,
-            "max": 10,
-        },
-        {
-            "name": "d",
-            "label": "Дифференцирование (d)",
-            "type": "int",
-            "default": 1,
-            "min": 0,
-            "max": 3,
-        },
-        {
-            "name": "q",
-            "label": "Порядок MA (q)",
-            "type": "int",
-            "default": 1,
-            "min": 0,
-            "max": 10,
-        },
-        {
-            "name": "P",
-            "label": "Сезонный AR (P)",
-            "type": "int",
-            "default": 1,
-            "min": 0,
-            "max": 10,
-        },
-        {
-            "name": "D",
-            "label": "Сезонное дифф. (D)",
-            "type": "int",
-            "default": 1,
-            "min": 0,
-            "max": 2,
-        },
-        {
-            "name": "Q",
-            "label": "Сезонный MA (Q)",
-            "type": "int",
-            "default": 1,
-            "min": 0,
-            "max": 10,
-        },
-        {
-            "name": "s",
-            "label": "Длина сезона (s)",
-            "type": "int",
-            "default": 12,
-            "min": 2,
-            "max": 366,
-        },
-        {
-            "name": "train_percent",
-            "label": "Обучающая выборка, %",
-            "type": "int",
-            "default": 80,
-            "min": 50,
-            "max": 95,
-        },
-        {
-            "name": "forecast_horizon",
-            "label": "Горизонт прогноза (шагов)",
-            "type": "int",
-            "default": 12,
-            "min": 1,
-            "max": 9999,
-        },
+        {"name": "p", "label": "Порядок AR (p)", "type": "int", "default": 1, "min": 0, "max": 10},
+        {"name": "d", "label": "Дифференцирование (d)", "type": "int", "default": 1, "min": 0, "max": 3},
+        {"name": "q", "label": "Порядок MA (q)", "type": "int", "default": 1, "min": 0, "max": 10},
+        {"name": "P", "label": "Сезонный AR (P)", "type": "int", "default": 1, "min": 0, "max": 10},
+        {"name": "D", "label": "Сезонное дифф. (D)", "type": "int", "default": 1, "min": 0, "max": 2},
+        {"name": "Q", "label": "Сезонный MA (Q)", "type": "int", "default": 1, "min": 0, "max": 10},
+        {"name": "s", "label": "Длина сезона (s)", "type": "int", "default": 12, "min": 2, "max": 366},
+        {"name": "train_percent", "label": "Обучающая выборка, %", "type": "int", "default": 80, "min": 50, "max": 95},
+        {"name": "forecast_horizon", "label": "Горизонт прогноза (шагов)", "type": "int", "default": 12, "min": 1, "max": 9999},
     ],
     "pipeline.model.EtsModelNode": [
         {
@@ -341,32 +212,17 @@ NODE_FIELDS = {
             "name": "trend",
             "label": "Тип тренда",
             "type": "choice",
-            "choices": [
-                ("Нет", "none"),
-                ("Аддитивный", "add"),
-                ("Мультипликативный", "mul"),
-            ],
+            "choices": [("Нет", "none"), ("Аддитивный", "add"), ("Мультипликативный", "mul")],
             "default": "none",
         },
         {
             "name": "seasonal",
             "label": "Тип сезонности",
             "type": "choice",
-            "choices": [
-                ("Нет", "none"),
-                ("Аддитивная", "add"),
-                ("Мультипликативная", "mul"),
-            ],
+            "choices": [("Нет", "none"), ("Аддитивная", "add"), ("Мультипликативная", "mul")],
             "default": "none",
         },
-        {
-            "name": "season_length",
-            "label": "Длина сезона",
-            "type": "int",
-            "default": 12,
-            "min": 2,
-            "max": 366,
-        },
+        {"name": "season_length", "label": "Длина сезона", "type": "int", "default": 12, "min": 2, "max": 366},
         {
             "name": "damped_trend",
             "label": "Затухающий тренд",
@@ -374,22 +230,8 @@ NODE_FIELDS = {
             "choices": [("Нет", "false"), ("Да", "true")],
             "default": "false",
         },
-        {
-            "name": "train_percent",
-            "label": "Обучающая выборка, %",
-            "type": "int",
-            "default": 80,
-            "min": 50,
-            "max": 95,
-        },
-        {
-            "name": "forecast_horizon",
-            "label": "Горизонт прогноза (шагов)",
-            "type": "int",
-            "default": 12,
-            "min": 1,
-            "max": 9999,
-        },
+        {"name": "train_percent", "label": "Обучающая выборка, %", "type": "int", "default": 80, "min": 50, "max": 95},
+        {"name": "forecast_horizon", "label": "Горизонт прогноза (шагов)", "type": "int", "default": 12, "min": 1, "max": 9999},
     ],
     "pipeline.transform.OutlierCleaningNode": [
         {
@@ -425,6 +267,7 @@ NODE_FIELDS = {
         },
     ],
 }
+
 
 class MainWindow(QtWidgets.QMainWindow):
     def __init__(self):
@@ -510,9 +353,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.resizeDocks([self.ui.dockLeft], [260], QtCore.Qt.Horizontal)
             self.resizeDocks([self.ui.dockRight], [320], QtCore.Qt.Horizontal)
         except Exception:
-            _logger.warning(
-                "Не удалось установить начальные размеры панелей", exc_info=True
-            )
+            _logger.warning("Не удалось установить начальные размеры панелей", exc_info=True)
 
     def _register_nodes(self):
         self.graph.register_node(StartCsvNode)
@@ -531,6 +372,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.graph.register_node(EtsModelNode)
         self.graph.register_node(EnsembleModelNode)
         self.graph.register_node(EnsembleByErrorsModelNode)
+        self.graph.register_node(LogTransformNode)
+        self.graph.register_node(ExpTransformNode)
+        self.graph.register_node(RecalcMetricsNode)
         self.graph.register_node(OutlierCleaningNode)
         self.graph.register_node(ExportCsvNode)
 
@@ -604,19 +448,19 @@ class MainWindow(QtWidgets.QMainWindow):
         self.add_node_btn = QtWidgets.QPushButton("Добавить выбранный узел")
         self.add_node_btn.clicked.connect(self._add_selected_node_from_palette)
 
-        hint = QtWidgets.QLabel(
-            "Двойной клик по узлу — добавить на поле.\n"
-            "Delete — удалить выделенные узлы.\n"
-            "F — показать весь граф, Ctrl+0 — сбросить масштаб."
-        )
-        hint.setWordWrap(True)
-        hint.setStyleSheet("color: #555; font-size: 12px;")
+        # hint = QtWidgets.QLabel(
+        #     "Двойной клик по узлу — добавить на поле.\n"
+        #     "Delete — удалить выделенные узлы.\n"
+        #     "F — показать весь граф, Ctrl+0 — сбросить масштаб."
+        # )
+        # hint.setWordWrap(True)
+        # hint.setStyleSheet("color: #555; font-size: 12px;")
 
         layout.addWidget(title)
         layout.addWidget(self.node_search_edit)
         layout.addWidget(self.node_list_widget, stretch=1)
         layout.addWidget(self.add_node_btn)
-        layout.addWidget(hint)
+        #layout.addWidget(hint)
 
         self._populate_node_list()
 
@@ -714,19 +558,19 @@ class MainWindow(QtWidgets.QMainWindow):
         self.focus_btn = QtWidgets.QPushButton("Вернуться к графу")
         self.focus_btn.clicked.connect(self.focus_graph)
 
-        hint = QtWidgets.QLabel(
-            "Здесь показываются только прикладные параметры выделенного узла.\n"
-            "Служебные свойства NodeGraphQt скрыты."
-        )
-        hint.setWordWrap(True)
-        hint.setStyleSheet("color: #555; font-size: 12px;")
+        # hint = QtWidgets.QLabel(
+        #     "Здесь показываются только прикладные параметры выделенного узла.\n"
+        #     "Служебные свойства NodeGraphQt скрыты."
+        # )
+        # hint.setWordWrap(True)
+        # hint.setStyleSheet("color: #555; font-size: 12px;")
 
         layout.addWidget(title)
         layout.addWidget(self.inspector_name_label)
         layout.addWidget(self.inspector_scroll, stretch=1)
         layout.addWidget(self.delete_selected_btn)
         layout.addWidget(self.focus_btn)
-        layout.addWidget(hint)
+        #layout.addWidget(hint)
 
     def _refresh_inspector_from_selection(self):
         selected = self.graph.selected_nodes()
@@ -790,9 +634,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
             line = QtWidgets.QLineEdit(str(current_value))
             line.editingFinished.connect(
-                lambda n=node, e=line, key=field_name: self._set_node_property(
-                    n, key, e.text()
-                )
+                lambda n=node, e=line, key=field_name: self._set_node_property(n, key, e.text())
             )
             row.addWidget(line, stretch=1)
 
@@ -803,10 +645,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
                 def _browse(checked=False, n=node, e=line, key=field_name):
                     path, _ = QtWidgets.QFileDialog.getOpenFileName(
-                        self,
-                        "Выберите CSV-файл",
-                        e.text(),
-                        "CSV файлы (*.csv);;Все файлы (*)",
+                        self, "Выберите CSV-файл", e.text(),
+                        "CSV файлы (*.csv);;Все файлы (*)"
                     )
                     if path:
                         e.setText(path)
@@ -822,10 +662,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
                 def _browse_save(checked=False, n=node, e=line, key=field_name):
                     path, _ = QtWidgets.QFileDialog.getSaveFileName(
-                        self,
-                        "Сохранить CSV-файл",
-                        e.text(),
-                        "CSV файлы (*.csv);;Все файлы (*)",
+                        self, "Сохранить CSV-файл", e.text(),
+                        "CSV файлы (*.csv);;Все файлы (*)"
                     )
                     if path:
                         e.setText(path)
@@ -845,9 +683,7 @@ class MainWindow(QtWidgets.QMainWindow):
             except Exception:
                 w.setValue(int(spec.get("default", 0)))
             w.valueChanged.connect(
-                lambda val, n=node, key=field_name: self._set_node_property(
-                    n, key, str(val)
-                )
+                lambda val, n=node, key=field_name: self._set_node_property(n, key, str(val))
             )
             return w
 
@@ -862,9 +698,7 @@ class MainWindow(QtWidgets.QMainWindow):
             except Exception:
                 w.setValue(float(spec.get("default", 0.0)))
             w.valueChanged.connect(
-                lambda val, n=node, key=field_name: self._set_node_property(
-                    n, key, str(val)
-                )
+                lambda val, n=node, key=field_name: self._set_node_property(n, key, str(val))
             )
             return w
 
@@ -884,56 +718,35 @@ class MainWindow(QtWidgets.QMainWindow):
                 w.setCurrentIndex(idx)
 
             w.currentIndexChanged.connect(
-                lambda _i, n=node, e=w, key=field_name: self._set_node_property(
-                    n, key, e.currentData()
-                )
+                lambda _i, n=node, e=w, key=field_name: self._set_node_property(n, key, e.currentData())
             )
             return w
 
         fallback = QtWidgets.QLineEdit(str(current_value))
         fallback.editingFinished.connect(
-            lambda n=node, e=fallback, key=field_name: self._set_node_property(
-                n, key, e.text()
-            )
+            lambda n=node, e=fallback, key=field_name: self._set_node_property(n, key, e.text())
         )
         return fallback
 
     _AUTO_LOCKED_FIELDS = {
         "pipeline.model.EtsModelNode": (
-            "trend",
-            "seasonal",
-            "season_length",
-            "damped_trend",
-            "train_percent",
+            "trend", "seasonal", "season_length", "damped_trend", "train_percent",
         ),
         "pipeline.model.ArimaModelNode": ("p", "d", "q", "train_percent"),
-        "pipeline.model.SarimaModelNode": (
-            "p",
-            "d",
-            "q",
-            "P",
-            "D",
-            "Q",
-            "s",
-            "train_percent",
-        ),
+        "pipeline.model.SarimaModelNode": ("p", "d", "q", "P", "D", "Q", "s", "train_percent"),
     }
 
     def _setup_mode_binding(self, node) -> None:
         mode_editor = self._inspector_editors.get("mode")
         if mode_editor is None:
             return
-        self._update_auto_param_state(
-            node.type_, str(node.get_property("mode") or "auto")
-        )
+        self._update_auto_param_state(node.type_, str(node.get_property("mode") or "auto"))
         mode_editor.currentIndexChanged.connect(
-            lambda _i, e=mode_editor, nt=node.type_: self._update_auto_param_state(
-                nt, e.currentData()
-            )
+            lambda _i, e=mode_editor, nt=node.type_: self._update_auto_param_state(nt, e.currentData())
         )
 
     def _update_auto_param_state(self, node_type: str, mode_value: str) -> None:
-        is_manual = mode_value == "manual"
+        is_manual = (mode_value == "manual")
         for name in self._AUTO_LOCKED_FIELDS.get(node_type, ()):
             editor = self._inspector_editors.get(name)
             if editor is not None:
@@ -946,10 +759,7 @@ class MainWindow(QtWidgets.QMainWindow):
             node.set_property(key, value)
         except Exception:
             _logger.warning(
-                "Не удалось установить свойство узла: key=%r value=%r",
-                key,
-                value,
-                exc_info=True,
+                "Не удалось установить свойство узла: key=%r value=%r", key, value, exc_info=True
             )
 
     def _build_toolbar(self):
@@ -1047,16 +857,11 @@ class MainWindow(QtWidgets.QMainWindow):
                 rect = rect.adjusted(-margin, -margin, margin, margin)
                 viewer.fitInView(rect, QtCore.Qt.KeepAspectRatio)
         except Exception:
-            _logger.warning(
-                "fit_graph_view: не удалось вписать граф в область", exc_info=True
-            )
+            _logger.warning("fit_graph_view: не удалось вписать граф в область", exc_info=True)
             try:
                 viewer.reset_zoom()
             except Exception:
-                _logger.warning(
-                    "fit_graph_view: fallback reset_zoom тоже не сработал",
-                    exc_info=True,
-                )
+                _logger.warning("fit_graph_view: fallback reset_zoom тоже не сработал", exc_info=True)
         self.focus_graph()
 
     def reset_graph_zoom(self):
@@ -1064,9 +869,7 @@ class MainWindow(QtWidgets.QMainWindow):
         try:
             viewer.reset_zoom()
         except Exception:
-            _logger.warning(
-                "reset_graph_zoom: не удалось сбросить масштаб", exc_info=True
-            )
+            _logger.warning("reset_graph_zoom: не удалось сбросить масштаб", exc_info=True)
         self.focus_graph()
 
     def save_graph(self):

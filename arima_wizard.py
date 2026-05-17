@@ -50,7 +50,7 @@ class ArimaWizard(QtWidgets.QWizard):
             QtWidgets.QMessageBox.warning(
                 self,
                 "Некорректные параметры",
-                "Нельзя одновременно задать p=0, d=0 и q=0.",
+                "Нельзя одновременно задать p=0, d=0 и q=0."
             )
             return False
         return True

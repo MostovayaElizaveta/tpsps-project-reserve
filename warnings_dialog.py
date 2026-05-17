@@ -7,7 +7,14 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from design.warnings_ui import Ui_WarningsFrame
 from graph_validator import Warning
 
+
 class WarningsDialog(QtWidgets.QDialog):
+    """
+    Диалог со списком предупреждений перед запуском графа.
+    Показывает предупреждения в scrollArea.
+    Кнопки: «Всё равно запустить» / «Отмена».
+    Если есть хотя бы одна ошибка уровня error — кнопка запуска блокируется.
+    """
 
     def __init__(self, warnings: List[Warning], parent=None):
         super().__init__(parent)
@@ -23,6 +30,7 @@ class WarningsDialog(QtWidgets.QDialog):
     def _build_ui(self):
         main_layout = QtWidgets.QVBoxLayout(self)
 
+        # Заголовок
         n_err = sum(1 for w in self._warnings if w.severity == "error")
         n_warn = sum(1 for w in self._warnings if w.severity == "warning")
 
@@ -36,6 +44,7 @@ class WarningsDialog(QtWidgets.QDialog):
         header.setTextFormat(QtCore.Qt.RichText)
         main_layout.addWidget(header)
 
+        # ScrollArea из сгенерированного UI
         frame = QtWidgets.QFrame()
         ui = Ui_WarningsFrame()
         ui.setupUi(frame)
@@ -52,15 +61,14 @@ class WarningsDialog(QtWidgets.QDialog):
 
         main_layout.addWidget(frame, stretch=1)
 
+        # Кнопки
         btn_layout = QtWidgets.QHBoxLayout()
         btn_layout.addStretch()
 
         self._btn_run = QtWidgets.QPushButton("Всё равно запустить")
         self._btn_run.setEnabled(not self._has_errors)
         if self._has_errors:
-            self._btn_run.setToolTip(
-                "Невозможно запустить — исправьте ошибки (красные)."
-            )
+            self._btn_run.setToolTip("Невозможно запустить — исправьте ошибки (красные).")
         self._btn_run.clicked.connect(self.accept)
 
         btn_cancel = QtWidgets.QPushButton("Отмена")

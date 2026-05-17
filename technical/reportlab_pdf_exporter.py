@@ -32,7 +32,18 @@ from technical.report_channel import (
     ReportTextItem,
 )
 
+
 class ReportLabPdfExporter:
+    """
+    Экспортёр PDF на базе ReportLab.
+
+    Особенности:
+    - не требует WeasyPrint и внешних GTK/Pango-зависимостей;
+    - корректно работает с кириллицей через TTF-шрифты;
+    - сначала ищет шрифты в assets/fonts, затем в C:/Windows/Fonts;
+    - текст и таблицы идут как нативный PDF-контент;
+    - графики Matplotlib вставляются как PNG высокого качества.
+    """
 
     def __init__(self):
         self._register_fonts()
@@ -58,34 +69,26 @@ class ReportLabPdfExporter:
         )
 
     def _register_fonts(self) -> None:
-        regular = self._find_font(
-            [
-                "DejaVuSans.ttf",
-                "arial.ttf",
-                "segoeui.ttf",
-            ]
-        )
-        bold = self._find_font(
-            [
-                "DejaVuSans-Bold.ttf",
-                "arialbd.ttf",
-                "segoeuib.ttf",
-            ]
-        )
-        italic = self._find_font(
-            [
-                "DejaVuSans-Oblique.ttf",
-                "ariali.ttf",
-                "segoeuii.ttf",
-            ]
-        )
-        mono = self._find_font(
-            [
-                "DejaVuSansMono.ttf",
-                "consola.ttf",
-                "cour.ttf",
-            ]
-        )
+        regular = self._find_font([
+            "DejaVuSans.ttf",
+            "arial.ttf",
+            "segoeui.ttf",
+        ])
+        bold = self._find_font([
+            "DejaVuSans-Bold.ttf",
+            "arialbd.ttf",
+            "segoeuib.ttf",
+        ])
+        italic = self._find_font([
+            "DejaVuSans-Oblique.ttf",
+            "ariali.ttf",
+            "segoeuii.ttf",
+        ])
+        mono = self._find_font([
+            "DejaVuSansMono.ttf",
+            "consola.ttf",
+            "cour.ttf",
+        ])
 
         missing = []
         if regular is None:
@@ -239,14 +242,10 @@ class ReportLabPdfExporter:
     def _build_story(self, document: ReportDocument, available_width: float) -> list:
         story: list = []
 
-        story.append(
-            Paragraph(self._xml_escape(document.title), self._styles["ReportTitle"])
-        )
+        story.append(Paragraph(self._xml_escape(document.title), self._styles["ReportTitle"]))
         if document.subtitle:
             story.append(
-                Paragraph(
-                    self._xml_escape(document.subtitle), self._styles["ReportSubtitle"]
-                )
+                Paragraph(self._xml_escape(document.subtitle), self._styles["ReportSubtitle"])
             )
 
         story.append(
@@ -275,15 +274,11 @@ class ReportLabPdfExporter:
             return self._figure_item_to_flowables(item, available_width)
         return []
 
-    def _text_item_to_flowables(
-        self, item: ReportTextItem, available_width: float
-    ) -> list:
+    def _text_item_to_flowables(self, item: ReportTextItem, available_width: float) -> list:
         parts: list = []
 
         if item.title:
-            parts.append(
-                Paragraph(self._xml_escape(item.title), self._styles["BlockTitle"])
-            )
+            parts.append(Paragraph(self._xml_escape(item.title), self._styles["BlockTitle"]))
 
         pre = Preformatted(
             text=item.text or "",
@@ -304,15 +299,11 @@ class ReportLabPdfExporter:
 
         return [KeepTogether(parts), self._bottom_rule()]
 
-    def _table_item_to_flowables(
-        self, item: ReportTableItem, available_width: float
-    ) -> list:
+    def _table_item_to_flowables(self, item: ReportTableItem, available_width: float) -> list:
         parts: list = []
 
         if item.title:
-            parts.append(
-                Paragraph(self._xml_escape(item.title), self._styles["BlockTitle"])
-            )
+            parts.append(Paragraph(self._xml_escape(item.title), self._styles["BlockTitle"]))
 
         rows = [item.headers] + item.rows
         col_widths = self._compute_column_widths(rows, available_width)
@@ -344,12 +335,7 @@ class ReportLabPdfExporter:
                     ("RIGHTPADDING", (0, 0), (-1, -1), 6),
                     ("TOPPADDING", (0, 0), (-1, -1), 5),
                     ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-                    (
-                        "ROWBACKGROUNDS",
-                        (0, 1),
-                        (-1, -1),
-                        [colors.white, colors.HexColor("#FAFAFA")],
-                    ),
+                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FAFAFA")]),
                 ]
             )
         )
@@ -357,15 +343,11 @@ class ReportLabPdfExporter:
         parts.append(tbl)
         return parts + [self._bottom_rule()]
 
-    def _figure_item_to_flowables(
-        self, item: ReportFigureItem, available_width: float
-    ) -> list:
+    def _figure_item_to_flowables(self, item: ReportFigureItem, available_width: float) -> list:
         parts: list = []
 
         if item.title:
-            parts.append(
-                Paragraph(self._xml_escape(item.title), self._styles["BlockTitle"])
-            )
+            parts.append(Paragraph(self._xml_escape(item.title), self._styles["BlockTitle"]))
 
         image_bytes = self._figure_to_png_bytes(item.figure)
         reader = ImageReader(io.BytesIO(image_bytes))
@@ -387,18 +369,14 @@ class ReportLabPdfExporter:
 
         if item.caption:
             parts.append(Spacer(1, 4))
-            parts.append(
-                Paragraph(self._xml_escape(item.caption), self._styles["Caption"])
-            )
+            parts.append(Paragraph(self._xml_escape(item.caption), self._styles["Caption"]))
 
         return [KeepTogether(parts), self._bottom_rule()]
 
     def _bottom_rule(self):
         return Spacer(1, 6)
 
-    def _compute_column_widths(
-        self, rows: list[list[str]], available_width: float
-    ) -> list[float]:
+    def _compute_column_widths(self, rows: list[list[str]], available_width: float) -> list[float]:
         if not rows:
             return [available_width]
 
